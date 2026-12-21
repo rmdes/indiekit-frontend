@@ -35,7 +35,7 @@
 {% from "warning-text/macro.njk" import warningText with context %}
 {% from "sidebar/macro.njk" import sidebar with context %}
 {% from "widget/macro.njk" import widget with context %}
-{% set assetBase = assetPath | default("/assets") %}
+{% set assetBase = assetPath | default(application.basePath ~ "/assets") %}
 {% set appClasses = "app" + (" " + appClasses if appClasses) + (" app--minimalui" if minimalui) %}
 {% set mainClasses = "main" + (" " + mainClasses if mainClasses) %}
 <!DOCTYPE html>
@@ -44,11 +44,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
-  <title>{% if errors %}Error: {% endif %}{{ title + " - " if title }}{{ application.name }}</title>
+  {% set pageTitle = documentTitle or title %}
+  <title>{% if errors %}Error: {% endif %}{{ pageTitle + " - " if pageTitle }}{{ application.name }}</title>
 
-  {#- Deferred, not async: the bundle starts Alpine on DOMContentLoaded, after
-    the plugin scripts that register components on `alpine:init` have run. #}
-  <script defer src="{{ application.jsPath | url(application.url) }}" type="module"></script>
+  <script src="{{ application.jsPath | url(application.url) }}" type="module"></script>
 
   <style>
     :root {
@@ -57,10 +56,10 @@
   </style>
 
   <link rel="stylesheet" href="{{ application.cssPath | url(application.url) }}">
-  <link rel="alternate" href="{{ "feed.jf2" | url(application.url) }}" type="application/jf2feed+json" title="JF2 Feed">
+  <link rel="alternate" href="{{ (application.basePath ~ "/feed.jf2") | url(application.url) }}" type="application/jf2feed+json" title="JF2 Feed">
   <link rel="apple-touch-icon" href="{{ (assetBase ~ "/app-icon-180-any.png") | url(application.url) }}">
   <link rel="icon" href="{{ (assetBase ~ "/icon.svg") | url(application.url) }}">
-  <link rel="manifest" href="{{ "app.webmanifest" | url(application.url) }}">
+  <link rel="manifest" href="{{ (application.basePath ~ "/app.webmanifest") | url(application.url) }}">
 
   <meta name="supported-color-schemes" content="light dark">
   <meta name="theme-color" content="{{ themeColor(application.themeColor) }}" media="(prefers-color-scheme: light)">
@@ -153,8 +152,8 @@
       .querySelector("[data-update-reload]")
       .addEventListener("click", () => window.location.reload());
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/serviceworker.js", {
-        scope: "/"
+      navigator.serviceWorker.register("{{ application.basePath }}/serviceworker.js", {
+        scope: "{{ application.basePath }}/"
       });
       if (navigator.serviceWorker.controller) {
         navigator.serviceWorker.controller.postMessage({

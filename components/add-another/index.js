@@ -4,31 +4,34 @@ const focusableSelector = `button:not([disabled]), input:not([disabled]):not([ty
 
 export const AddAnotherComponent = class extends HTMLElement {
   /**
-   * @type {HTMLTemplateElement}
+   * @returns {HTMLTemplateElement} Add button template
    */
-  $addButtonTemplate;
+  get $addButtonTemplate() {
+    return getElement(this, "#add-button");
+  }
 
   /**
-   * @type {HTMLTemplateElement}
+   * @returns {HTMLTemplateElement} Delete button template
    */
-  $deleteButtonTemplate;
+  get $deleteButtonTemplate() {
+    return getElement(this, "#delete-button");
+  }
 
   /**
-   * @type {NodeListOf<Element>}
+   * @returns {NodeListOf<Element>} Fields
    */
-  $$fields;
+  get $$fields() {
+    return this.querySelectorAll(".field");
+  }
 
   /**
-   * @type {HTMLElement}
+   * @returns {HTMLElement} List
    */
-  $list;
+  get $list() {
+    return getElement(this, ".add-another__list");
+  }
 
   connectedCallback() {
-    this.$addButtonTemplate = getElement(this, "#add-button");
-    this.$deleteButtonTemplate = getElement(this, "#delete-button");
-    this.$$fields = this.querySelectorAll(".field");
-    this.$list = getElement(this, ".add-another__list");
-
     this.updateItems();
     this.createAddButton();
   }
@@ -141,7 +144,7 @@ export const AddAnotherComponent = class extends HTMLElement {
   createItem() {
     const $$items = this.querySelectorAll(".add-another__list-item");
     const $item = /** @type {HTMLLIElement} */ ($$items[0].cloneNode(true));
-    const uid = Date.now().toString();
+    const uid = String(Date.now());
 
     const $$fields = $item.querySelectorAll(".field--error");
     for (const $field of $$fields) {
@@ -157,8 +160,8 @@ export const AddAnotherComponent = class extends HTMLElement {
     for (const $element of $$inputs) {
       const $input = /** @type {HTMLInputElement} */ ($element);
 
-      $input.id = $input.id.replace("-0", `-${uid}`);
-      $input.name = $input.name.replace("[0]", `[${uid}]`);
+      $input.id = $input.id.replace("-0", () => `-${uid}`);
+      $input.name = $input.name.replace("[0]", () => `[${uid}]`);
       $input.value = "";
       $input.classList.remove(
         "input--error",
@@ -175,7 +178,10 @@ export const AddAnotherComponent = class extends HTMLElement {
         continue;
       }
 
-      $label.setAttribute("for", forAttribute.replace("-0", `-${uid}`));
+      $label.setAttribute(
+        "for",
+        forAttribute.replace("-0", () => `-${uid}`),
+      );
     }
 
     $item.id = `${this.id}-${uid}`;

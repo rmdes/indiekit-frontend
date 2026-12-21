@@ -4,12 +4,13 @@
  */
 export const CheckboxesFieldComponent = class extends HTMLElement {
   /**
-   * @type {NodeListOf<HTMLInputElement>}
+   * @returns {NodeListOf<HTMLInputElement>} Input targets
    */
-  $$inputTargets;
+  get $$inputTargets() {
+    return this.querySelectorAll("input");
+  }
 
   connectedCallback() {
-    this.$$inputTargets = this.querySelectorAll("input");
     for (const $input of this.$$inputTargets) {
       const targetId = $input.dataset.ariaControls;
       const $conditional = document.querySelector(`#${targetId}`);
@@ -108,10 +109,12 @@ export const CheckboxesFieldComponent = class extends HTMLElement {
       const $inputWithSameName = /** @type {HTMLInputElement} */ ($element);
 
       const hasSameFormOwner = $input.form === $inputWithSameName.form;
-      if (hasSameFormOwner && $inputWithSameName !== $input) {
-        $inputWithSameName.checked = false;
-        this.syncConditionalRevealWithInputState($inputWithSameName);
+      if (!hasSameFormOwner || $inputWithSameName === $input) {
+        continue;
       }
+
+      $inputWithSameName.checked = false;
+      this.syncConditionalRevealWithInputState($inputWithSameName);
     }
   }
 
@@ -132,10 +135,12 @@ export const CheckboxesFieldComponent = class extends HTMLElement {
       const $exclusiveInput = /** @type {HTMLInputElement} */ ($element);
 
       const hasSameFormOwner = $input.form === $exclusiveInput.form;
-      if (hasSameFormOwner) {
-        $exclusiveInput.checked = false;
-        this.syncConditionalRevealWithInputState($exclusiveInput);
+      if (!hasSameFormOwner) {
+        continue;
       }
+
+      $exclusiveInput.checked = false;
+      this.syncConditionalRevealWithInputState($exclusiveInput);
     }
   }
 };

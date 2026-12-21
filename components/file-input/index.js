@@ -1,55 +1,62 @@
 import { IndiekitError } from "@indiekit/error";
 
-import { openMediaBrowser } from "../../scripts/media-browser.js";
 import { getElement } from "../../scripts/utils/get-element.js";
+import { openMediaBrowser } from "../../scripts/utils/media-browser.js";
 import { wrapElement } from "../../scripts/utils/wrap-element.js";
 
 export const FileInputFieldController = class extends HTMLElement {
-  /**
-   * @type {string}
-   */
-  endpoint;
+  #internals = this.attachInternals();
 
   /**
-   * @type {HTMLElement}
+   * @type {HTMLButtonElement|null} Geolocation button
    */
-  $uploadProgress;
+  // eslint-disable-next-line unicorn/no-null
+  $fileInputPicker = null;
 
   /**
-   * @type {HTMLInputElement}
+   * @returns {string} Media endpoint URL
    */
-  $fileInputPath;
-
-  /**
-   * @type {HTMLElement | null}
-   */
-  $fileInputPicker;
-
-  /**
-   * @type {HTMLTemplateElement}
-   */
-  $fileInputPickerTemplate;
-
-  /**
-   * @type {HTMLTemplateElement}
-   */
-  $errorMessageTemplate;
-
-  connectedCallback() {
+  get endpoint() {
     const endpoint = this.getAttribute("endpoint");
 
     if (!endpoint) {
       throw new Error("File input requires an `endpoint` attribute");
     }
 
-    this.endpoint = endpoint;
+    return endpoint;
+  }
 
-    this.$uploadProgress = getElement(this, ".file-input__progress");
-    this.$fileInputPath = getElement(this, ".file-input__path");
+  /**
+   * @returns {HTMLElement} Upload progress
+   */
+  get $uploadProgress() {
+    return getElement(this, ".file-input__progress");
+  }
+
+  /**
+   * @returns {HTMLInputElement} File input path
+   */
+  get $fileInputPath() {
+    return getElement(this, ".file-input__path");
+  }
+
+  /**
+   * @returns {HTMLTemplateElement} File input picker template
+   */
+  get $fileInputPickerTemplate() {
+    return getElement(this, "#file-input-picker");
+  }
+
+  /**
+   * @returns {HTMLTemplateElement} Error message template
+   */
+  get $errorMessageTemplate() {
+    return getElement(this, "#error-message");
+  }
+
+  connectedCallback() {
     // The picker exists only in its template until it is added below
     this.$fileInputPicker = this.querySelector(".file-input__picker");
-    this.$fileInputPickerTemplate = getElement(this, "#file-input-picker");
-    this.$errorMessageTemplate = getElement(this, "#error-message");
 
     if (!this.$fileInputPicker) {
       // Create group to hold input and button
@@ -109,45 +116,23 @@ export const FileInputFieldController = class extends HTMLElement {
     );
     $fileInputFile.addEventListener("change", (event) => this.fetch(event));
 
-    // Add "Browse media" button next to the upload button
-    const $inputButtonGroup = this.querySelector(".input-button-group");
-    if (!$inputButtonGroup || !this.endpoint) {
-      return;
+    // Choose a file already uploaded instead
+    const $fileInputBrowse = this.$fileInputPicker.querySelector(
+      ".file-input__browse",
+    );
+    const $mediaBrowserTemplate = /** @type {HTMLTemplateElement | null} */ (
+      this.querySelector("#media-browser")
+    );
+    if ($fileInputBrowse && $mediaBrowserTemplate) {
+      $fileInputBrowse.addEventListener("click", () =>
+        openMediaBrowser($mediaBrowserTemplate, {
+          endpoint: this.endpoint,
+          onSelect: (file) => {
+            this.$fileInputPath.value = file.url;
+          },
+        }),
+      );
     }
-
-    const $browseButton = document.createElement("button");
-    $browseButton.type = "button";
-    $browseButton.className = "file-input__browse button button--secondary";
-    $browseButton.textContent = "Browse media";
-    $browseButton.addEventListener("click", () => this.browseMedia());
-    $inputButtonGroup.append($browseButton);
-  }
-
-  /**
-   * Open media browser to select an existing media file
-   */
-  browseMedia() {
-    if (this._mediaBrowserOpen) return;
-    this._mediaBrowserOpen = true;
-
-    // Determine filter type from the file input's accept attribute
-    const $fileInputFile = this.querySelector(".file-input__file");
-    const accept = $fileInputFile ? $fileInputFile.getAttribute("accept") : "";
-    let filterType = "all";
-    if (accept && accept.startsWith("image/")) filterType = "photo";
-    else if (accept && accept.startsWith("audio/")) filterType = "audio";
-    else if (accept && accept.startsWith("video/")) filterType = "video";
-
-    openMediaBrowser({
-      endpoint: this.endpoint,
-      filterType,
-      onSelect: (url) => {
-        this.$fileInputPath.value = url;
-      },
-      onClose: () => {
-        this._mediaBrowserOpen = false;
-      },
-    });
   }
 
   /**
@@ -200,6 +185,10 @@ export const FileInputFieldController = class extends HTMLElement {
     }
   }
 
+  /**
+   * Show error message
+   * @param {string|null} message - Message
+   */
   showErrorMessage(message) {
     const $input = /** @type {HTMLElement} */ (this.querySelector(".input"));
     const $inputButtonGroup = /** @type {HTMLElement} */ (
@@ -218,8 +207,8 @@ export const FileInputFieldController = class extends HTMLElement {
       this.querySelector(".error-message__text")
     );
 
-    // Add error class to field
-    this.classList.add("field--error");
+    // Add error state to field
+    this.#internals.states.add("error");
 
     // Add error message text
     $errorMessageText.textContent = message;

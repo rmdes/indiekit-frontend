@@ -1,8 +1,11 @@
 import EasyMDE from "easymde";
 
-import { openMediaBrowser } from "../../scripts/media-browser.js";
 import { getElement } from "../../scripts/utils/get-element.js";
+import { openMediaBrowser } from "../../scripts/utils/media-browser.js";
 
+/**
+ * @type {Record<string, string>}
+ */
 const paths = {
   bold: "M17 30c6.1 0 10-3 10-8 0-3.5-2.7-6.3-6.5-6.5V15c3-.4 5-3 5-6 0-4.5-3.5-7-9-7H5v28h12ZM12 7h2c2.5 0 4 1 4 3 0 1.5-1.5 3-4 3h-2V7Zm0 18v-7h2.3c3.1 0 4.7 1.1 4.7 3.4 0 2.5-1.4 3.6-4.8 3.6H12Z",
   code: "m13.5 8.5-3-3L2 14C.5 15.5.5 16.5 2 18l8.5 8.5 3-3L6 16l7.5-7.5Zm5 0 3-3L30 14c1.5 1.5 1.5 2.5 0 4l-8.5 8.5-3-3L26 16l-7.5-7.5Z",
@@ -72,9 +75,11 @@ const createButtonSvgElement = (name) => {
 
 export const TextareaFieldComponent = class extends HTMLElement {
   /**
-   * @type {HTMLTextAreaElement}
+   * @returns {HTMLTextAreaElement} Textarea
    */
-  $textarea;
+  get $textarea() {
+    return getElement(this, "textarea");
+  }
 
   connectedCallback() {
     this.editor = this.getAttribute("editor");
@@ -90,7 +95,9 @@ export const TextareaFieldComponent = class extends HTMLElement {
     this.editorStatus = this.getAttribute("editor-status");
     this.editorToolbar = this.getAttribute("editor-toolbar");
     this.$label = getElement(this, "label");
-    this.$textarea = getElement(this, "textarea");
+    this.$mediaBrowserTemplate = /** @type {HTMLTemplateElement | null} */ (
+      this.querySelector("#media-browser")
+    );
 
     const status = this?.editorStatus !== "false" && [
       ...(this.editorImageUpload === "false" ? [] : ["upload-image"]),
@@ -99,35 +106,37 @@ export const TextareaFieldComponent = class extends HTMLElement {
       "autosave",
     ];
 
-    const toolbar =
-      this?.editorToolbar === "false"
-        ? false
-        : [
-            "bold",
-            "italic",
-            "heading",
-            "quote",
-            "ordered-list",
-            "unordered-list",
-            "table",
-            "code",
-            "link",
-            ...(this.editorImageUpload === "false"
-              ? []
-              : [
-                  "upload-image",
-                  {
-                    name: "browse-media",
-                    action: () => this._openMediaBrowser(editor),
-                    className: "browse-media",
-                    title: "Browse media",
-                  },
-                ]),
-            "|",
-            "undo",
-            "side-by-side",
-            "fullscreen",
-          ];
+    /**
+     * @type {EasyMDE.Options["toolbar"]}
+     */
+    const toolbar = this?.editorToolbar !== "false" && [
+      "bold",
+      "italic",
+      "heading",
+      "quote",
+      "ordered-list",
+      "unordered-list",
+      "table",
+      "code",
+      "link",
+      ...(this.editorImageUpload === "false"
+        ? []
+        : /** @type {const} */ (["upload-image"])),
+      ...(this.$mediaBrowserTemplate
+        ? [
+            {
+              name: "browse-media",
+              action: () => this.browseMedia(editor),
+              className: "browse-media",
+              title: this.$mediaBrowserTemplate.dataset.label || "",
+            },
+          ]
+        : []),
+      "|",
+      "undo",
+      "side-by-side",
+      "fullscreen",
+    ];
 
     const editor = new EasyMDE({
       autoDownloadFontAwesome: false,
@@ -146,18 +155,17 @@ export const TextareaFieldComponent = class extends HTMLElement {
       minHeight: "6rem",
       previewClass: ["editor-preview", "s-flow"],
       status,
-      // @ts-expect-error
       toolbar,
       unorderedListStyle: "-",
     });
 
     // Generate Markdown link syntax (without adding `https:`)
     // Place cursor within empty brackets for easier URL pasting
-    document.addEventListener(
+    this.addEventListener(
       "click",
       function (event) {
         const linkButton = /** @type {HTMLElement} */ (event.target)?.closest(
-          ".link",
+          ".editor-toolbar .link",
         );
 
         if (!linkButton) {
@@ -211,7 +219,9 @@ export const TextareaFieldComponent = class extends HTMLElement {
      * off with `editor-status="false"`)
      * @type {HTMLElement | null}
      */
-    const $characters = this.querySelector(".editor-statusbar .characters");
+    const $characters = this.querySelector(
+      ":scope .editor-statusbar .characters",
+    );
     editor.codemirror.on("update", () => {
       if ($characters) {
         $characters.innerHTML = String(editor.value().length);
@@ -342,35 +352,48 @@ export const TextareaFieldComponent = class extends HTMLElement {
   }
 
   /**
-   * Open media browser modal to browse and insert existing media files
-   * @param {EasyMDE} editor - EasyMDE instance
+   * Insert a file already uploaded to the media endpoint
+   * @param {EasyMDE} editor - Editor
    */
-  _openMediaBrowser(editor) {
-    if (this._mediaBrowserOpen) return;
-    this._mediaBrowserOpen = true;
+  browseMedia(editor) {
+    const template = this.$mediaBrowserTemplate;
+    const endpoint = this.editorEndpoint;
+    if (!template || !endpoint) {
+      return;
+    }
 
-    openMediaBrowser({
-      endpoint: this.editorEndpoint || "",
-      onSelect: (url, filename, isImage) => {
-        const cm = editor.codemirror;
-        const cursor = cm.getCursor();
-        const text = isImage ? `![](${url})` : `[${filename}](${url})`;
-        cm.replaceRange(text, cursor);
-      },
-      onClose: () => {
-        this._mediaBrowserOpen = false;
+    openMediaBrowser(template, {
+      endpoint,
+      onSelect(file) {
+        const name = decodeURIComponent(file.url.split("/").at(-1) || "");
+        const markdown =
+          file["media-type"] === "photo"
+            ? `![](${file.url})`
+            : `[${name}](${file.url})`;
+
+        editor.codemirror.replaceSelection(markdown);
         editor.codemirror.focus();
       },
     });
   }
 
+  /**
+   * Upload file to media endpoint
+   * @param {string} [endpoint] - Media endpoint URL
+   * @returns {(file: File, onSuccess: (url: string) => void, onError: (error: string) => void) => Promise<void>} Upload function
+   */
   uploadFile(endpoint) {
     /**
-     * @param {object} file - File
-     * @param {function(string): void} onSuccess - Success callback
-     * @param {function(string): void} onError - Error callback
+     * @param {File} file - File
+     * @param {(url: string) => void} onSuccess - Success callback
+     * @param {(error: string) => void} onError - Error callback
      */
     return async (file, onSuccess, onError) => {
+      if (!endpoint) {
+        onError("No media endpoint configured");
+        return;
+      }
+
       const formData = new FormData();
       formData.append("file", file);
 
